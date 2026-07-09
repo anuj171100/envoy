@@ -1,0 +1,67 @@
+# 1. ADMIN INTERFACE CONFIGURATION
+# This explicitly tells Envoy to open port 9901 for metrics and admin commands.
+admin:
+  address:
+    socket_address:
+      address: 0.0.0.0
+      port_value: 9901
+
+static_resources:
+  # 2. THE LISTENER (The "Front Door")
+  # This listens for incoming HTTP traffic on port 8080
+  listeners:
+  - name: listener_0
+    address:
+      socket_address:
+        address: 0.0.0.0
+        port_value: 8080
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: ingress_http
+          
+          # This enables access logging to standard output so you can see requests in podman logs
+          access_log:
+          - name: envoy.access_loggers.stdout
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+          
+          # The routing rules (Layer 7)
+          route_config:
+            name: local_route
+            virtual_hosts:
+            - name: backend_service
+              domains: ["*"]
+              routes:
+              - match:
+                  prefix: "/"
+                route:
+                  cluster: my_spring_boot_cluster # Send everything to this cluster
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  # 3. UPSTREAM CLUSTERS (Your Backend Pods)
+  # This defines the pool of backend servers (like your upstream block in NGINX)
+  clusters:
+  - name: my_spring_boot_cluster
+    connect_timeout: 0.25s
+    type: STRICT_DNS # Because we are using Docker Compose hostnames (backend1, backend2)
+    lb_policy: ROUND_ROBIN # How to distribute the traffic
+    load_assignment:
+      cluster_name: my_spring_boot_cluster
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address:
+                address: backend1 # Matches the service name in docker-compose
+                port_value: 5678
+        - endpoint:
+            address:
+              socket_address:
+                address: backend2 # Matches the service name in docker-compose
+                port_value: 5678

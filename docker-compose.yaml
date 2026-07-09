@@ -1,0 +1,30 @@
+# This file defines our miniature cloud architecture.
+services:
+  # 1. The API Gateway (Layer 7 Proxy)
+  envoy:
+    image: envoyproxy/envoy:v1.28-latest
+    user: "101:101"  # <--- Add this line
+    # Expose port 8080 for web traffic, and 9901 for Envoy's admin/metrics dashboard
+    ports:
+      - "8080:8080"
+      - "9901:9901"
+    # Mount our local envoy.yaml into the container
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml
+    depends_on:
+      - backend1
+      - backend2
+
+  # 2. Our Backend Services (Simulating Spring Boot APIs)
+  # We use hashicorp/http-echo which simply replies with a text string so you can see which node answered.
+  backend1:
+    image: hashicorp/http-echo
+    command: -text="Hello from Backend Node 1 (Simulated Spring Boot)"
+    expose:
+      - "5678"
+
+  backend2:
+    image: hashicorp/http-echo
+    command: -text="Hello from Backend Node 2 (Simulated Spring Boot)"
+    expose:
+      - "5678"
